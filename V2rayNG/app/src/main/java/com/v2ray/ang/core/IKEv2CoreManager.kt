@@ -84,9 +84,9 @@ object IKEv2CoreManager {
             }
             
             // Extract connection parameters
-            val server = config.server
-            val username = config.username.ifEmpty { "user" }
-            val password = config.password.ifEmpty { "password" }
+            val server = config.server ?: ""
+            val username = (config.username ?: "").ifEmpty { "user" }
+            val password = config.password.orEmpty().ifEmpty { "password" }
             val tunFd = vpnInterface.fd
             
             LogUtil.i(TAG, "Initiating IKEv2 connection to $server")

@@ -864,4 +864,5 @@
     <string name="ui_free_again">قبلاً روی این دستگاه کلید رایگان گرفته‌اید.</string>
     <string name="ui_free_error">دریافت کلید ناموفق بود. اتصال را بررسی و دوباره تلاش کنید.</string>
     <string name="ui_servers_update">به‌روزرسانی سرورها</string>
+    <string name="ikev2_subscription_info">سرورها به‌طور خودکار از اشتراک IKEv2 بارگیری می‌شوند.</string>
 </resources>

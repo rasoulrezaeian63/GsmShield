@@ -36,8 +36,8 @@ object IKEv2Manager {
      */
     suspend fun fetchServerListAsSubscription(context: Context, url: String? = null): String? = withContext(Dispatchers.IO) {
         try {
-            val fetchUrl = url ?: MmkvManager.decodeString(AppConfig.PREF_IKEV2_SERVER_LIST_URL)
-                ?: AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL
+            val fetchUrl = url ?: MmkvManager.decodeSettingsString(AppConfig.PREF_IKEV2_SERVER_LIST_URL).orEmpty()
+                .ifEmpty { AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL }
             
             Log.d(TAG, "Fetching IKEv2 server list from: $fetchUrl")
             
@@ -90,8 +90,8 @@ object IKEv2Manager {
      */
     suspend fun fetchServerList(context: Context): IKEv2ServerList? = withContext(Dispatchers.IO) {
         try {
-            val url = MmkvManager.decodeString(AppConfig.PREF_IKEV2_SERVER_LIST_URL)
-                ?: AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL
+            val url = MmkvManager.decodeSettingsString(AppConfig.PREF_IKEV2_SERVER_LIST_URL).orEmpty()
+                .ifEmpty { AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL }
             
             Log.d(TAG, "Fetching IKEv2 server list from: $url")
             
