@@ -669,6 +669,9 @@
     <string name="aether_action_use_settings">Use the settings</string>
     <string name="aether_invalid_command">The command has to name arguments for the Aether core, with the port it listens on after --bind</string>
     <string name="watray_start_failed">The Watray core could not start: %1$s</string>
+    <string name="ikev2_start_failed">The IKEv2 VPN could not start: %1$s</string>
+    <string name="ikev2_load_servers">Load IKEv2 Servers</string>
+    <string name="menu_item_import_config_manually_ikev2">Add [IKEv2]</string>
     <string name="aether_unsupported_abi">The Aether core is not available for this device</string>
     <string name="aether_core_stopped">The Aether core stopped running</string>
     <string name="aether_core_stopped_stale_keys">The Aether core kept being rejected, so the app renewed its keys. Connect again.</string>

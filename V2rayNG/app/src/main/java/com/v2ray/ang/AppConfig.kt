@@ -67,6 +67,10 @@ object AppConfig {
     /** PattNG: the loopback port every Aether core listens on, whatever its profile; see SettingsManager.getAetherListenPort. */
     const val PREF_AETHER_LISTEN_PORT = "pref_aether_listen_port"
 
+    /** IKEv2 settings */
+    const val PREF_IKEV2_SERVER_LIST_URL = "pref_ikev2_server_list_url"
+    const val IKEV2_DEFAULT_SERVER_LIST_URL = "https://netlixy.ir/ikv.json"
+
     /** PattNG: the settings of the page that gets new WARP keys, which no profile shares; see AetherKeysSettings. */
     const val PREF_AETHER_KEYS_KIND = "pref_aether_keys_kind"
     const val PREF_AETHER_KEYS_ENROLL_ADDRESS = "pref_aether_keys_enroll_address"
@@ -280,6 +284,7 @@ object AppConfig {
     const val HY2 = "hy2://"
     const val V2RAYNFMTS = "v2rayn://"
     const val AETHER = "aether://"
+    const val IKEV2 = "ikev2://"
 
     /** Give a good name to this, IDK*/
     const val VPN = "VPN"

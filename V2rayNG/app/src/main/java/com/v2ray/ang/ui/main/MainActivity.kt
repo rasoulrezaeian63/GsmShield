@@ -54,6 +54,7 @@ import com.v2ray.ang.ui.server.ServerCustomConfigActivity
 import com.v2ray.ang.ui.server.ServerGroupActivity
 import com.v2ray.ang.ui.server.ServerHttpActivity
 import com.v2ray.ang.ui.server.ServerHysteria2Activity
+import com.v2ray.ang.ui.server.ServerIKEv2Activity
 import com.v2ray.ang.ui.server.ServerProxyChainActivity
 import com.v2ray.ang.ui.server.ServerShadowsocksActivity
 import com.v2ray.ang.ui.server.ServerSocksActivity
@@ -243,13 +244,14 @@ class MainActivity : HelperBaseComponentActivity() {
             LaunchedEffect(uiState.isRunning) {
                 livePing = 0L
                 if (uiState.isRunning) {
+                    // Wait for core to start listening before first ping (Aether needs ~2-5s)
+                    kotlinx.coroutines.delay(5000L)
                     var attempt = 0
                     while (livePing <= 0L && attempt < 6) {
-                        kotlinx.coroutines.delay(if (attempt == 0) 0L else 4000L)
                         if (!mainViewModel.uiState.value.isRunning) break
                         mainViewModel.testCurrentServerRealPing()
                         attempt++
-                        kotlinx.coroutines.delay(3000L)
+                        kotlinx.coroutines.delay(if (attempt < 6) 5000L else 0L)
                     }
                 }
             }
@@ -455,6 +457,7 @@ class MainActivity : HelperBaseComponentActivity() {
             EConfigType.WIREGUARD.value -> Intent(this, ServerWireguardActivity::class.java)
             EConfigType.HYSTERIA2.value -> Intent(this, ServerHysteria2Activity::class.java)
             EConfigType.AETHER.value -> Intent(this, ServerAetherActivity::class.java)
+            EConfigType.IKEV2.value -> Intent(this, ServerIKEv2Activity::class.java)
             else -> Intent(this, ServerHttpActivity::class.java).apply {
                 putExtra("createConfigType", createConfigType)
             }
@@ -508,6 +511,7 @@ class MainActivity : HelperBaseComponentActivity() {
             EConfigType.WIREGUARD -> ServerWireguardActivity::class.java
             EConfigType.HYSTERIA2 -> ServerHysteria2Activity::class.java
             EConfigType.AETHER -> ServerAetherActivity::class.java
+            EConfigType.IKEV2 -> ServerIKEv2Activity::class.java
             else -> ServerHttpActivity::class.java
         }
         val intent = Intent(this, activityClass).apply {

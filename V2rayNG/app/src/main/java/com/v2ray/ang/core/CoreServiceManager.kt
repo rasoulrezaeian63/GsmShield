@@ -210,6 +210,48 @@ object CoreServiceManager {
     }
 
     /**
+     * Launches the IKEv2 VPN core directly without Xray.
+     * IKEv2 manages its own VPN interface and does not go through Xray.
+     *
+     * @return false when [goesOn] said no; nothing of this attempt was started then.
+     */
+    @Throws(Exception::class)
+    private fun launchIKEv2Core(
+        service: Service,
+        guid: String,
+        config: ProfileItem,
+        vpnInterface: ParcelFileDescriptor?,
+        isReload: Boolean,
+        goesOn: () -> Boolean,
+    ): Boolean {
+        if (!goesOn()) return false
+
+        currentConfig = config
+        currentAether = null  // IKEv2 doesn't use Aether
+
+        // Cancel any test services
+        if (!isReload) {
+            MessageHelper.sendMsg2TestService(service, TestServiceMessage(key = AppConfig.MSG_MEASURE_CONFIG_CANCEL))
+            MessageHelper.sendMsg2SubscriptionService(
+                service,
+                SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_CANCEL_TEST, forcedUpdate = false)
+            )
+        }
+
+        NotificationManager.showNotification(currentConfig)
+
+        // Start IKEv2 core
+        if (!IKEv2CoreManager.start(service, config, vpnInterface)) {
+            val reason = IKEv2CoreManager.lastFailure ?: "Unknown error"
+            IKEv2CoreManager.stop()
+            throw StartFailure(service.getString(R.string.ikev2_start_failed, reason))
+        }
+
+        MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
+        return true
+    }
+
+    /**
      * Builds the configuration and starts Xray and the Aether core on it. A reload passes [goesOn], which says
      * whether it still goes on; it is asked once the configuration is built and again once the ports of its
      * Aether session were checked, the two steps that can take seconds.
@@ -227,6 +269,11 @@ object CoreServiceManager {
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
+        
+        // IKEv2 uses a different VPN architecture - launch it directly instead of Xray
+        if (config.configType == com.v2ray.ang.enums.EConfigType.IKEV2) {
+            return launchIKEv2Core(service, guid, config, vpnInterface, isReload, goesOn)
+        }
         val result = CoreConfigManager.getV2rayConfig(service, guid)
         LogUtil.d(AppConfig.TAG, result.content)
         if (!result.status) {
@@ -492,6 +539,7 @@ object CoreServiceManager {
         cancelAetherWarmUp()
         AetherCoreManager.stop()
         WaterwallCoreManager.stop()
+        IKEv2CoreManager.stop()
 
         if (isRunning()) {
             CoroutineScope(Dispatchers.IO).launch {
