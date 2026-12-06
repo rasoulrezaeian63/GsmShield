@@ -28,7 +28,9 @@ object IKEv2Fmt : FmtBase() {
         val config = ProfileItem.create(EConfigType.IKEV2)
 
         try {
-            val uri = URI(Utils.fixIllegalUrl(str))
+            // Support both ikev2:// and ikv:// schemes
+            val normalizedStr = str.removePrefix("ikv://").removePrefix("ikev2://")
+            val uri = URI(Utils.fixIllegalUrl("ikev2://$normalizedStr"))
             
             if (uri.idnHost.isEmpty()) return null
 

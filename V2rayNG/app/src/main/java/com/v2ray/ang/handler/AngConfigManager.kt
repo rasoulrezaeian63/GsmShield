@@ -55,6 +55,7 @@ object AngConfigManager {
             AppConfig.HY2 to Hysteria2Fmt::parse,
             EConfigType.AETHER.protocolScheme to AetherFmt::parse,
             EConfigType.IKEV2.protocolScheme to IKEv2Fmt::parse,
+            AppConfig.IKV to IKEv2Fmt::parse,
         )
     }
 
@@ -563,24 +564,47 @@ object AngConfigManager {
                 )
             }
 
-            var configText = try {
-                val httpPort = SettingsManager.getHttpPort()
-                HttpUtil.getUrlContentWithUserAgent(
-                    UrlContentRequest(
-                        url = url,
-                        userAgent = userAgent,
-                        requestHeaders = requestHeaders,
-                        timeout = 15000,
-                        httpPort = httpPort,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    ),
-                    captureUsageInfo
-                )
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
-                PhonixPolicy.noteFetchFailure(e)
-                ""
+            // Check if this is an IKEv2 server list URL
+            var configText = if (url.contains("/ikv.json", ignoreCase = true) || 
+                                 url.contains("ikev2", ignoreCase = true)) {
+                try {
+                    LogUtil.i(AppConfig.TAG, "Fetching IKEv2 server list from: $url")
+                    val ikev2Content = kotlinx.coroutines.runBlocking {
+                        com.v2ray.ang.core.IKEv2Manager.fetchServerListAsSubscription(AngApplication.application, url)
+                    }
+                    if (ikev2Content.isNullOrEmpty()) {
+                        LogUtil.e(AppConfig.TAG, "Failed to fetch IKEv2 server list")
+                        PhonixPolicy.noteFetchFailure(Exception("Empty IKEv2 server list"))
+                        ""
+                    } else {
+                        LogUtil.i(AppConfig.TAG, "IKEv2 server list fetched successfully")
+                        ikev2Content
+                    }
+                } catch (e: Exception) {
+                    LogUtil.e(AppConfig.TAG, "Error fetching IKEv2 server list", e)
+                    PhonixPolicy.noteFetchFailure(e)
+                    ""
+                }
+            } else {
+                try {
+                    val httpPort = SettingsManager.getHttpPort()
+                    HttpUtil.getUrlContentWithUserAgent(
+                        UrlContentRequest(
+                            url = url,
+                            userAgent = userAgent,
+                            requestHeaders = requestHeaders,
+                            timeout = 15000,
+                            httpPort = httpPort,
+                            proxyUsername = proxyUsername,
+                            proxyPassword = proxyPassword
+                        ),
+                        captureUsageInfo
+                    )
+                } catch (e: Exception) {
+                    LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
+                    PhonixPolicy.noteFetchFailure(e)
+                    ""
+                }
             }
             if (configText.isEmpty()) {
                 configText = try {

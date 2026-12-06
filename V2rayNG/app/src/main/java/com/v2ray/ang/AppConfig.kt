@@ -285,6 +285,7 @@ object AppConfig {
     const val V2RAYNFMTS = "v2rayn://"
     const val AETHER = "aether://"
     const val IKEV2 = "ikev2://"
+    const val IKV = "ikv://"
 
     /** Give a good name to this, IDK*/
     const val VPN = "VPN"
