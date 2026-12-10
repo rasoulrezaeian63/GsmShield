@@ -239,6 +239,7 @@ object PhonixPolicy {
         com.v2ray.ang.core.WaterwallCoreManager.ensureProfile()
         return (serverCandidates() + watrayCandidates()).map { (guid, profile) -> ServerRow(guid, profile.remarks.trim()) }
             .distinctBy { it.name }
+            .plus(com.v2ray.ang.core.IKEv2Manager.panelCandidates().map { (guid, profile) -> ServerRow(guid, profile.remarks) })
     }
 
     /** The manually added "Watray Netherlands" profile (ungrouped). Only ever picked by hand, never at random. */
@@ -257,6 +258,9 @@ object PhonixPolicy {
      */
     fun manualServerGuid(): String? {
         val name = MmkvManager.decodeSettingsString(PREF_MANUAL_SERVER)?.takeIf { it.isNotEmpty() } ?: return null
+        if (name.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) {
+            return name.takeIf { it in com.v2ray.ang.core.IKEv2Manager.panelCandidates() }
+        }
         return (serverCandidates() + watrayCandidates()).firstOrNull { (_, profile) -> profile.remarks.trim() == name }?.first
     }
 

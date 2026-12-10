@@ -2,17 +2,37 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.util.Log
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
 import com.google.gson.Gson
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.IKEv2Server
 import com.v2ray.ang.dto.IKEv2ServerList
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.PhonixPolicy
+import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
+import java.net.URI
 import java.util.concurrent.TimeUnit
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Manager for IKEv2/IPsec VPN connections.
@@ -20,6 +40,73 @@ import java.util.concurrent.TimeUnit
  */
 object IKEv2Manager {
     private const val TAG = "IKEv2Manager"
+    private const val SNAPSHOT = "ikev2_panel_snapshot_v1"
+    const val PANEL_PREFIX = "ikev2-panel:"
+
+    fun schedulePanelRefresh(context: Context) {
+        try {
+            val work = PeriodicWorkRequestBuilder<PanelWorker>(6, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(SNAPSHOT, ExistingPeriodicWorkPolicy.KEEP, work)
+        } catch (error: RuntimeException) {
+            LogUtil.e(TAG, "Schedule panel refresh", error)
+        }
+    }
+
+    internal fun panelProfiles(body: String): Map<String, ProfileItem> {
+        val panel = gson.fromJson(body, IKEv2ServerList::class.java)
+        require(!panel.username.isNullOrBlank() && !panel.password.isNullOrEmpty() && !panel.servers.isNullOrEmpty())
+        val profiles = linkedMapOf<String, ProfileItem>()
+        for (row in panel.servers) {
+            val host = URI("ikev2", null, row.address, -1, null, null, null).host
+            require(!host.isNullOrBlank() && host == row.address)
+            val identity = row.id?.trim()?.takeIf { it.isNotEmpty() }?.let { "id:$it" } ?: "host:${host.lowercase()}"
+            val guid = PANEL_PREFIX + UUID.nameUUIDFromBytes(identity.toByteArray(Charsets.UTF_8))
+            require(guid !in profiles)
+            profiles[guid] = ProfileItem.create(EConfigType.IKEV2).apply {
+                server = host
+                serverPort = "500"
+                remarks = row.name?.trim().orEmpty().ifEmpty { host }
+                username = panel.username
+                password = panel.password
+            }
+        }
+        return profiles
+    }
+
+    fun panelCandidates(): Map<String, ProfileItem> {
+        if (PhonixPolicy.allowedSubs().none { it.subscription.enabled }) return emptyMap()
+        val snapshot = MmkvManager.decodeSettingsString(SNAPSHOT) ?: return emptyMap()
+        return try {
+            panelProfiles(snapshot)
+        } catch (error: Exception) {
+            LogUtil.e(TAG, "Invalid stored panel", IllegalArgumentException(error.javaClass.simpleName))
+            emptyMap()
+        }
+    }
+
+    class PanelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+        override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+            if (PhonixPolicy.allowedSubs().none { it.subscription.enabled }) return@withContext Result.success()
+            try {
+                val request = Request.Builder().url(AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL).build()
+                val body = awaitResponseBody(httpClient.newCall(request)) ?: return@withContext Result.retry()
+                panelProfiles(body)
+                if (PhonixPolicy.allowedSubs().none { it.subscription.enabled }) return@withContext Result.success()
+                if (!MmkvManager.encodeSettings(SNAPSHOT, body)) return@withContext Result.retry()
+                PhonixPolicy.allowedSubs().forEach { sub ->
+                    com.v2ray.ang.helper.MessageHelper.sendMsg2UI(applicationContext, AppConfig.MSG_SERVERS_CHANGED, sub.guid)
+                }
+                Result.success()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                LogUtil.e(TAG, "Refresh IKEv2 panel", IOException(error.javaClass.simpleName))
+                Result.retry()
+            }
+        }
+    }
     
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -27,7 +114,7 @@ object IKEv2Manager {
         .build()
     
     private val gson = Gson()
-    
+
     /**
      * Fetches the server list from the given URL and converts to subscription format.
      * Returns a string with one ikev2:// URI per line.
@@ -39,47 +126,68 @@ object IKEv2Manager {
             val fetchUrl = url ?: MmkvManager.decodeSettingsString(AppConfig.PREF_IKEV2_SERVER_LIST_URL).orEmpty()
                 .ifEmpty { AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL }
             
-            Log.d(TAG, "Fetching IKEv2 server list from: $fetchUrl")
+            LogUtil.d(TAG, "Fetching IKEv2 server list")
             
             val request = Request.Builder()
                 .url(fetchUrl)
                 .get()
                 .build()
             
-            val response = httpClient.newCall(request).execute()
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Failed to fetch server list: ${response.code}")
-                return@withContext null
-            }
-            
-            val body = response.body?.string()
+            val body = awaitResponseBody(httpClient.newCall(request))
             if (body.isNullOrEmpty()) {
-                Log.e(TAG, "Empty response body")
+                LogUtil.e(TAG, "Empty IKEv2 server list response")
                 return@withContext null
             }
-            
-            val serverList = gson.fromJson(body, IKEv2ServerList::class.java)
-            if (serverList?.servers.isNullOrEmpty()) {
-                Log.e(TAG, "No servers in response")
-                return@withContext null
-            }
-            
-            // Convert to subscription format: one ikev2:// URI per line
-            val username = serverList.username ?: ""
-            val password = serverList.password ?: ""
-            
-            val subscription = serverList.servers.joinToString("\n") { server ->
-                val remarks = server.name?.let { "#$it" } ?: ""
-                "ikev2://$username:$password@${server.address}$remarks"
-            }
-            
-            Log.d(TAG, "Server list converted to subscription format: ${serverList.servers.size} servers")
-            subscription
+            parseSubscription(body)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: IOException) {
-            Log.e(TAG, "Network error fetching server list", e)
+            LogUtil.e(TAG, "Network error fetching IKEv2 server list", IOException(e.javaClass.simpleName))
             null
         } catch (e: Exception) {
-            Log.e(TAG, "Error parsing server list", e)
+            LogUtil.e(TAG, "Error fetching IKEv2 server list", IllegalArgumentException(e.javaClass.simpleName))
+            null
+        }
+    }
+
+    internal suspend fun awaitResponseBody(call: Call): String? = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val body = response.use {
+                        if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
+                        it.body?.string()
+                    }
+                    continuation.resume(body)
+                } catch (e: IOException) {
+                    continuation.resumeWithException(e)
+                }
+            }
+        })
+    }
+
+    internal fun parseSubscription(body: String): String? {
+        return try {
+            val serverList = gson.fromJson(body, IKEv2ServerList::class.java) ?: return null
+            val username = serverList.username
+            val password = serverList.password
+            val servers = serverList.servers
+            if (username.isNullOrBlank() || password.isNullOrEmpty() || servers.isNullOrEmpty()) return null
+            if (servers.any { it.address.isNullOrBlank() }) return null
+            servers.joinToString("\n") { server ->
+                val uri = URI("ikev2", username, server.address, -1, null, null, server.name)
+                val userInfo = uri.rawUserInfo.replace(":", "%3A")
+                val encodedPassword = URI("ikev2", password, server.address, -1, null, null, null).rawUserInfo
+                "ikev2://$userInfo:$encodedPassword@${uri.rawAuthority.substringAfterLast('@')}" +
+                    (uri.rawFragment?.let { "#$it" } ?: "")
+            }
+        } catch (e: Exception) {
+            LogUtil.e(TAG, "Failed to parse IKEv2 server list", IllegalArgumentException(e.javaClass.simpleName))
             null
         }
     }

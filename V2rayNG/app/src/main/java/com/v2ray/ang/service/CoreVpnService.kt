@@ -28,7 +28,8 @@ import java.lang.ref.SoftReference
 import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("VpnServicePolicy")
-class CoreVpnService : VpnService(), ServiceControl {
+class CoreVpnService : org.strongswan.android.logic.CharonVpnService(), ServiceControl {
+    override fun updateStatus(status: Int) = com.v2ray.ang.core.IKEv2CoreManager.status(this, status)
     private lateinit var mInterface: ParcelFileDescriptor
     private var isRunning = false
     private var tun2SocksService: Tun2SocksControl? = null
@@ -91,6 +92,13 @@ class CoreVpnService : VpnService(), ServiceControl {
             return START_NOT_STICKY
         }
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
+        if (MmkvManager.getSelectServer()?.let(MmkvManager::decodeServerConfig)?.configType == com.v2ray.ang.enums.EConfigType.IKEV2) {
+            isRunning = true
+            Thread({
+                if (!CoreServiceManager.startCoreLoop(null)) stopAllService()
+            }, "ikev2-start").start()
+            return START_NOT_STICKY
+        }
         if (!setupVpnService()) {
             unlockStart()
             // Stop service if setup fails to avoid infinite restart loops (START_STICKY)
@@ -144,7 +152,7 @@ class CoreVpnService : VpnService(), ServiceControl {
     }
 
     override fun setUnderlyingNetworks(networks: Array<Network>?): Boolean {
-        return super<VpnService>.setUnderlyingNetworks(networks)
+        return super<org.strongswan.android.logic.CharonVpnService>.setUnderlyingNetworks(networks)
     }
 
     override fun attachBaseContext(newBase: Context?) {

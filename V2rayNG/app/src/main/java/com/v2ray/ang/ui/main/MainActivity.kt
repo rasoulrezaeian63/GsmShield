@@ -288,7 +288,10 @@ class MainActivity : HelperBaseComponentActivity() {
                 isPersian = isPersian,
                 onSelectServer = { guid ->
                     // null gives the pick back to the lowest delay; a key is a server chosen by hand
-                    PhonixPolicy.setManualServerName(guid?.let { key -> servers.firstOrNull { it.guid == key }?.name })
+                    PhonixPolicy.setManualServerName(guid?.let { key ->
+                        if (key.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) key
+                        else servers.firstOrNull { it.guid == key }?.name
+                    })
                     (guid ?: PhonixPolicy.randomServer())?.let { setSelectServer(it) }
                     serversRevision++
                 },

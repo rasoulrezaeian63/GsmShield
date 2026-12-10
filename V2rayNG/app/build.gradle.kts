@@ -62,6 +62,7 @@ android {
     }
 
     sourceSets {
+        getByName("main").java.srcDir("build/generated/strongswan/java")
         getByName("main") {
             jniLibs.srcDirs("libs")
         }

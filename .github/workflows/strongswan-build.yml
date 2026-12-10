@@ -1,0 +1,36 @@
+name: Build strongSwan libraries
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool pkg-config libgmp-dev libssl-dev flex bison gperf perl
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;30.0.16248370'
+
+      - name: Build strongSwan libraries
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+        run: bash compile-strongswan.sh
+
+      - name: Upload libraries for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: strongswan-android-libraries
+          path: libs-strongswan/
+          if-no-files-found: error

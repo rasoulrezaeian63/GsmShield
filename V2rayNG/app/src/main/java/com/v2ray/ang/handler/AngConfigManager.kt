@@ -548,7 +548,7 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
+            LogUtil.i(AppConfig.TAG, "Updating subscription: ${it.guid}")
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -569,7 +569,7 @@ object AngConfigManager {
             var configText = if (url.contains("/ikv.json", ignoreCase = true) || 
                                  url.contains("ikev2", ignoreCase = true)) {
                 try {
-                    LogUtil.i(AppConfig.TAG, "Fetching IKEv2 server list from: $url")
+                    LogUtil.i(AppConfig.TAG, "Fetching IKEv2 server list")
                     val ikev2Content = kotlinx.coroutines.runBlocking {
                         com.v2ray.ang.core.IKEv2Manager.fetchServerListAsSubscription(AngApplication.application, url)
                     }
@@ -642,6 +642,7 @@ object AngConfigManager {
                 }
                 LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
                 com.v2ray.ang.core.PhonixProvisioner.kick()
+                com.v2ray.ang.core.IKEv2Manager.schedulePanelRefresh(AngApplication.application)
                 return SubscriptionUpdateResult(
                     configCount = count,
                     successCount = 1

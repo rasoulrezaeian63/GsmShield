@@ -136,10 +136,17 @@ jobs:
         path: ${{ github.workspace }}/libs-pt
         key: pt-${{ runner.os }}-${{ env.GO_VERSION }}-${{ hashFiles('aether/pt-build.sh') }}-${{ hashFiles('compile-pt.sh') }}
 
+    - name: Build strongSwan for Android
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y autoconf automake libtool pkg-config libgmp-dev libssl-dev flex bison gperf perl
+        bash compile-strongswan.sh
+
     - name: Stage the native libraries
       run: |
         cp -r ${{ github.workspace }}/libs ${{ github.workspace }}/V2rayNG/app
         cp -r ${{ github.workspace }}/libs-aether/. ${{ github.workspace }}/V2rayNG/app/libs/
+        cp -r libs-strongswan/. V2rayNG/app/libs/
         cp -r ${{ github.workspace }}/libs-psiphon/. ${{ github.workspace }}/V2rayNG/app/libs/
         cp -r ${{ github.workspace }}/libs-pt/. ${{ github.workspace }}/V2rayNG/app/libs/
 
@@ -211,6 +218,12 @@ jobs:
         status=0
         for apk in ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/playstore/release/*.apk; do
           entries=$(unzip -Z1 "$apk" | grep '^lib/' || true)
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            if [[ "$apk" != *universal* && "$apk" != *"$abi"-* ]]; then continue; fi
+            for lib in libandroidbridge.so libcharon.so libstrongswan.so libipsec.so libhev-socks5-tunnel.so libhevsockstun.so libgojni.so; do
+              grep -Fxq "lib/$abi/$lib" <<< "$entries" || { echo "::error::$(basename "$apk") lacks lib/$abi/$lib"; status=1; }
+            done
+          done
           for abi in arm64-v8a armeabi-v7a x86_64; do
             echo "$entries" | grep -q "^lib/$abi/" || continue
             for lib in libaether.so libpsiphon-tunnel-core.so liblyrebird.so; do

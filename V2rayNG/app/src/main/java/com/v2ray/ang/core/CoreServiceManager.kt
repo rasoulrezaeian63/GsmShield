@@ -95,7 +95,7 @@ object CoreServiceManager {
      * Checks if the V2Ray service is running.
      * @return True if the service is running, false otherwise.
      */
-    fun isRunning() = coreController.isRunning
+    fun isRunning() = IKEv2CoreManager.isRunning() || coreController.isRunning
 
     /**
      * Whether the service is up; see [ReloadOutcome.serviceRuns]. [isRunning] is Xray alone, which a
@@ -162,6 +162,7 @@ object CoreServiceManager {
 
         currentVpnInterface = vpnInterface
         launchCore(service, vpnInterface)
+        if (currentConfig?.configType == com.v2ray.ang.enums.EConfigType.IKEV2) return
         startNetworkMonitor(service)
         PhonixFailover.start(probe = { probeConnection() }, restart = { restartForFailover() })
     }
@@ -241,7 +242,7 @@ object CoreServiceManager {
         NotificationManager.showNotification(currentConfig)
 
         // Start IKEv2 core
-        if (!IKEv2CoreManager.start(service, config, vpnInterface)) {
+        if (service !is org.strongswan.android.logic.CharonVpnService || !IKEv2CoreManager.start(service, config)) {
             val reason = IKEv2CoreManager.lastFailure ?: "Unknown error"
             IKEv2CoreManager.stop()
             throw StartFailure(service.getString(R.string.ikev2_start_failed, reason))

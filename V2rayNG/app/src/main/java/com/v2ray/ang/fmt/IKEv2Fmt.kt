@@ -3,7 +3,7 @@ package com.v2ray.ang.fmt
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.idnHost
-import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.Utils
 import java.net.URI
 
@@ -36,13 +36,15 @@ object IKEv2Fmt : FmtBase() {
 
             config.server = uri.idnHost
             config.serverPort = if (uri.port > 0) uri.port.toString() else DEFAULT_PORT.toString()
-            config.remarks = Utils.decodeURIComponent(uri.fragment.orEmpty()).let { 
+            config.remarks = Utils.decodeURIComponent(uri.rawFragment.orEmpty()).let {
                 it.ifEmpty { "IKEv2 ${config.server}" } 
             }
 
             // Parse username and password from userInfo
-            if (uri.userInfo?.isEmpty() == false) {
-                val result = if (uri.userInfo.contains(":")) {
+            if (uri.rawUserInfo?.isEmpty() == false) {
+                val result = if (uri.rawUserInfo.contains(":")) {
+                    uri.rawUserInfo.split(":", limit = 2).map(Utils::decodeURIComponent)
+                } else if (uri.userInfo.contains(":")) {
                     uri.userInfo.split(":", limit = 2)
                 } else {
                     Utils.decode(uri.userInfo).split(":", limit = 2)
@@ -69,18 +71,12 @@ object IKEv2Fmt : FmtBase() {
      * @return the converted URI string
      */
     fun toUri(config: ProfileItem): String {
-        val userInfo = if (config.username.isNotNullEmpty()) {
-            if (config.password.isNotNullEmpty()) {
-                "${config.username}:${config.password}"
-            } else {
-                config.username
-            }
-        } else {
-            null
+        val username = config.username.orEmpty()
+        val userInfo = if (username.isEmpty()) "" else {
+            val password = config.password.orEmpty()
+            "${Utils.encodeURIComponent(username)}:${Utils.encodeURIComponent(password)}@"
         }
-
-        val encodedUserInfo = userInfo?.let { Utils.encode(it, true) }
-        
-        return toUri(config, encodedUserInfo, null)
+        val server = Utils.getIpv6Address(HttpUtil.toIdnDomain(config.server.orEmpty()))
+        return "$userInfo$server:${config.serverPort}#${Utils.encodeURIComponent(config.remarks)}"
     }
 }
