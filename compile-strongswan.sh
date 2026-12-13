@@ -32,6 +32,9 @@ ANDROID_NDK_ROOT="$ndk_dir" OPENSSL_SRC="$work_dir/openssl" NO_DOCKER=1 ABIS="$a
     "$work_dir/strongswan/src/frontends/android/openssl/build.sh"
 
 android_dir="$work_dir/strongswan/src/frontends/android/app"
+scheduler="$android_dir/src/main/jni/libandroidbridge/backend/android_scheduler.c"
+grep -q '^#define DEFAULT_SCHEDULER_THRESHOLD 3000$' "$scheduler"
+sed -i 's/^#define DEFAULT_SCHEDULER_THRESHOLD 3000$/#define DEFAULT_SCHEDULER_THRESHOLD 30000/' "$scheduler"
 java_out="$root_dir/V2rayNG/app/build/generated/strongswan/java/org/strongswan/android/logic"
 mkdir -p "$java_out"
 for helper in SimpleFetcher Scheduler NetworkManager; do

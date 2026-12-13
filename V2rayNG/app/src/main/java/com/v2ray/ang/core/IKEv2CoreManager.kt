@@ -37,16 +37,40 @@ object IKEv2CoreManager {
         return "global {\n crl = yes\n ocsp = yes\n}\nconnection {\n type = ikev2-eap\n server = $host\n remote_id = $host\n port = $port\n username = ${quote(profile.username)}\n password = ${quote(profile.password)}\n certreq = yes\n}\n"
     }
 
+    internal fun retryOnNatPort(port: String?, status: Int?): Boolean =
+        (port == null || port == "500") && status == 6
+
+    @Volatile private var failureCode: Int? = null
+    @Volatile private var generation = 0L
+
     fun start(service: CharonVpnService, profile: ProfileItem): Boolean {
+        val token = generation
+        if (attempt(service, profile, token)) return true
+        val retry = synchronized(this) {
+            if (owner !== service || !retryOnNatPort(profile.serverPort, failureCode)) return false
+            release()
+            profile.copy(serverPort = "4500")
+        }
+        return attempt(service, retry, token)
+    }
+
+    private fun attempt(service: CharonVpnService, profile: ProfileItem, token: Long): Boolean {
         val configuration = settings(profile)
         val signal = CountDownLatch(1)
         synchronized(this) {
-            if (owner != null) return false
+            if (generation != token || owner != null) {
+                lastFailure = "IKEv2 E01"
+                return false
+            }
+            failureCode = null
             lastFailure = null
             try {
                 System.loadLibrary("androidbridge")
                 if (!service.initializeCharon(service.BuilderAdapter(profile.remarks), File(service.filesDir, "charon.log").path,
-                        service.filesDir.path, false, true)) return false
+                        service.filesDir.path, false, true)) {
+                    lastFailure = "IKEv2 E02"
+                    return false
+                }
                 owner = service
                 pending = signal
                 service.initiate(configuration)
@@ -55,13 +79,18 @@ object IKEv2CoreManager {
                 return false
             }
         }
-        return signal.await(45, TimeUnit.SECONDS) && connected && owner === service
+        val signalled = signal.await(45, TimeUnit.SECONDS)
+        if (!signalled) lastFailure = "IKEv2 UDP ${profile.serverPort ?: 500} (45 s)"
+        return signalled && connected && owner === service
     }
 
     fun status(service: CharonVpnService, code: Int) {
         if (owner !== service) return
         connected = code == 1
-        if (code != 1) lastFailure = "IKEv2 status $code"
+        if (code != 1) {
+            failureCode = code
+            lastFailure = "IKEv2 status $code"
+        }
         pending?.countDown()
     }
 
@@ -116,6 +145,11 @@ object IKEv2CoreManager {
     }
 
     @Synchronized fun stop() {
+        generation++
+        release()
+    }
+
+    private fun release() {
         val service = owner ?: return
         owner = null
         connected = false

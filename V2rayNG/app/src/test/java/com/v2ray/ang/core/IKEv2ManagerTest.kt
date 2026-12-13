@@ -24,6 +24,16 @@ import java.net.URI
 
 class IKEv2ManagerTest {
     @Test
+    fun onlyUnreachableStandardPortCanRetryWithNatTraversal() {
+        assertEquals(true, IKEv2CoreManager.retryOnNatPort("500", 6))
+        assertEquals(false, IKEv2CoreManager.retryOnNatPort("4500", 6))
+        assertEquals(false, IKEv2CoreManager.retryOnNatPort("1234", 6))
+        for (status in listOf(null, 1, 2, 3, 4, 5, 7, 8)) {
+            assertEquals(false, IKEv2CoreManager.retryOnNatPort("500", status))
+        }
+    }
+
+    @Test
     fun vpnDelayUsesFallbackOnlyOnFailureAndNeverReportsFalseSuccess() = runBlocking {
         assertEquals(37L, IKEv2CoreManager.firstWorkingDelay { if (it) error("unexpected retry") else 37L })
         assertEquals(56L, IKEv2CoreManager.firstWorkingDelay { if (it) 56L else -1L })
