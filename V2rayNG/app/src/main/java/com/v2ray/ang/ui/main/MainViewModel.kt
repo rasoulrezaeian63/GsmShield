@@ -96,6 +96,8 @@ class MainViewModel(
     @Volatile
     private var keywordFilter: String = ""
     private var filterJob: Job? = null
+    private var panelRefreshJob: Job? = null
+    val panelRevision = com.v2ray.ang.core.IKEv2Manager.panelRevision
 
     // ---------- Groups & cache ----------
     private val cacheMutex = Mutex()
@@ -342,7 +344,13 @@ class MainViewModel(
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
-            MainAction.UpdateSubscriptions -> importConfigViaSub(uiState.value.selectedGroupId)
+            MainAction.UpdateSubscriptions -> {
+                panelRefreshJob?.cancel()
+                panelRefreshJob = viewModelScope.launch(ioDispatcher) {
+                    com.v2ray.ang.core.IKEv2Manager.refreshPanel(com.v2ray.ang.AngApplication.application)
+                }
+                importConfigViaSub(uiState.value.selectedGroupId)
+            }
             is MainAction.UpdateGroupSubscription -> importConfigViaSub(action.groupId)
             MainAction.ExportAll -> exportAllAsync()
             is MainAction.SelectGroup -> subscriptionIdChanged(action.groupId)

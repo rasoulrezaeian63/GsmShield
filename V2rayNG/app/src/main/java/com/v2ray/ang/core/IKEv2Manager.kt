@@ -20,7 +20,13 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
@@ -56,9 +62,10 @@ object IKEv2Manager {
 
     internal fun panelProfiles(body: String): Map<String, ProfileItem> {
         val panel = gson.fromJson(body, IKEv2ServerList::class.java)
-        require(!panel.username.isNullOrBlank() && !panel.password.isNullOrEmpty() && !panel.servers.isNullOrEmpty())
+        require(!panel.username.isNullOrBlank() && !panel.password.isNullOrEmpty())
+        val servers = requireNotNull(panel.servers)
         val profiles = linkedMapOf<String, ProfileItem>()
-        for (row in panel.servers) {
+        for (row in servers) {
             val host = URI("ikev2", null, row.address, -1, null, null, null).host
             require(!host.isNullOrBlank() && host == row.address)
             val identity = row.id?.trim()?.takeIf { it.isNotEmpty() }?.let { "id:$it" } ?: "host:${host.lowercase()}"
@@ -86,26 +93,39 @@ object IKEv2Manager {
         }
     }
 
-    class PanelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-            if (PhonixPolicy.allowedSubs().none { it.subscription.enabled }) return@withContext Result.success()
+    private val panelLock = Mutex()
+    private val revision = MutableStateFlow(0L)
+    val panelRevision = revision.asStateFlow()
+
+    suspend fun refreshPanel(context: Context): Boolean = withContext(Dispatchers.IO) {
+        panelLock.withLock {
             try {
-                val request = Request.Builder().url(AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL).build()
-                val body = awaitResponseBody(httpClient.newCall(request)) ?: return@withContext Result.retry()
+                if (PhonixPolicy.allowedSubs().none { it.subscription.enabled }) return@withLock true
+                val request = Request.Builder().url(AppConfig.IKEV2_DEFAULT_SERVER_LIST_URL)
+                    .header("Cache-Control", "no-cache").build()
+                val body = awaitResponseBody(httpClient.newCall(request)) ?: throw IOException("Empty panel")
                 panelProfiles(body)
-                if (PhonixPolicy.allowedSubs().none { it.subscription.enabled }) return@withContext Result.success()
-                if (!MmkvManager.encodeSettings(SNAPSHOT, body)) return@withContext Result.retry()
-                PhonixPolicy.allowedSubs().forEach { sub ->
-                    com.v2ray.ang.helper.MessageHelper.sendMsg2UI(applicationContext, AppConfig.MSG_SERVERS_CHANGED, sub.guid)
+                val subscriptions = PhonixPolicy.allowedSubs()
+                if (subscriptions.none { it.subscription.enabled }) return@withLock true
+                currentCoroutineContext().ensureActive()
+                check(MmkvManager.encodeSettings(SNAPSHOT, body))
+                revision.value++
+                subscriptions.forEach { sub ->
+                    com.v2ray.ang.helper.MessageHelper.sendMsg2UI(context, AppConfig.MSG_SERVERS_CHANGED, sub.guid)
                 }
-                Result.success()
+                true
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 LogUtil.e(TAG, "Refresh IKEv2 panel", IOException(error.javaClass.simpleName))
-                Result.retry()
+                false
             }
         }
+    }
+
+    class PanelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+        override suspend fun doWork(): Result =
+            if (refreshPanel(applicationContext)) Result.success() else Result.retry()
     }
     
     private val httpClient = OkHttpClient.Builder()

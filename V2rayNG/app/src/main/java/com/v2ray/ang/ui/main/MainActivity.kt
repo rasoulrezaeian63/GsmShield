@@ -167,7 +167,8 @@ class MainActivity : HelperBaseComponentActivity() {
             LaunchedEffect(Unit) { updateInfo = com.v2ray.ang.handler.AppUpdateNotifier.check() }
             updateInfo?.let { info -> UpdatePopup(info) { updateInfo = null } }
             // The pick comes from the screen and the service: the list is read again then
-            val servers = remember(uiState.groups, uiState.selectedGuid, uiState.isRunning, setupState, serversRevision) {
+            val panelRevision by mainViewModel.panelRevision.collectAsStateWithLifecycle()
+            val servers = remember(uiState.groups, uiState.selectedGuid, uiState.isRunning, setupState, serversRevision, panelRevision) {
                 PhonixPolicy.serverRows()
             }
             val manualGuid = remember(servers, serversRevision) { PhonixPolicy.manualServerGuid() }

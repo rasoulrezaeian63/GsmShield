@@ -24,6 +24,14 @@ import java.net.URI
 
 class IKEv2ManagerTest {
     @Test
+    fun panelAcceptsRemovingLastServerButRejectsMissingList() {
+        assertEquals(0, IKEv2Manager.panelProfiles("""{"username":"u","password":"p","servers":[]}""").size)
+        assertThrows(IllegalArgumentException::class.java) {
+            IKEv2Manager.panelProfiles("""{"username":"u","password":"p"}""")
+        }
+    }
+
+    @Test
     fun onlyUnreachableStandardPortCanRetryWithNatTraversal() {
         assertEquals(true, IKEv2CoreManager.retryOnNatPort("500", 6))
         assertEquals(false, IKEv2CoreManager.retryOnNatPort("4500", 6))
