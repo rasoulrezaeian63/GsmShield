@@ -24,6 +24,14 @@ import java.net.URI
 
 class IKEv2ManagerTest {
     @Test
+    fun vpnDelayUsesFallbackOnlyOnFailureAndNeverReportsFalseSuccess() = runBlocking {
+        assertEquals(37L, IKEv2CoreManager.firstWorkingDelay { if (it) error("unexpected retry") else 37L })
+        assertEquals(56L, IKEv2CoreManager.firstWorkingDelay { if (it) 56L else -1L })
+        assertEquals(-1L, IKEv2CoreManager.firstWorkingDelay { -1L })
+        assertEquals(1L, IKEv2CoreManager.firstWorkingDelay { 0L })
+    }
+
+    @Test
     fun nativeLoaderCanResolveStaticDeviceCallbacks() {
         val service = org.strongswan.android.logic.CharonVpnService::class.java
         for (name in listOf("getAndroidVersion", "getDeviceString")) {

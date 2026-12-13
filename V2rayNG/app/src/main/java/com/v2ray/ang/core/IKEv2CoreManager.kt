@@ -1,6 +1,19 @@
 package com.v2ray.ang.core
 
 import com.v2ray.ang.dto.entities.ProfileItem
+import android.net.Network
+import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.net.Proxy
+import kotlin.coroutines.resume
 import org.strongswan.android.logic.CharonVpnService
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -53,6 +66,54 @@ object IKEv2CoreManager {
     }
 
     fun isRunning() = connected
+
+    internal suspend fun firstWorkingDelay(probe: suspend (Boolean) -> Long): Long {
+        val primary = probe(false)
+        return if (primary >= 0) primary.coerceAtLeast(1) else {
+            val alternate = probe(true)
+            if (alternate >= 0) alternate.coerceAtLeast(1) else -1
+        }
+    }
+
+    suspend fun measureDelay(network: Network): Long {
+        val client = OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY)
+            .socketFactory(network.socketFactory)
+            .dns(object : okhttp3.Dns {
+                override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
+            })
+            .followRedirects(false)
+            .callTimeout(2, TimeUnit.SECONDS)
+            .build()
+        return firstWorkingDelay { alternate ->
+            try {
+                val request = Request.Builder().url(SettingsManager.getDelayTestUrl(alternate)).build()
+                suspendCancellableCoroutine<Long> { continuation ->
+                    val call = client.newCall(request)
+                    continuation.invokeOnCancellation { call.cancel() }
+                    val start = System.nanoTime()
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, error: IOException) {
+                            if (continuation.isActive) {
+                                LogUtil.e("IKEv2", "VPN delay probe failed", IOException(error.javaClass.simpleName))
+                                continuation.resume(-1L)
+                            }
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+                            continuation.resume(response.use { if (it.isSuccessful) elapsed else -1L })
+                        }
+                    })
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IllegalArgumentException) {
+                LogUtil.e("IKEv2", "Invalid VPN delay endpoint", IllegalArgumentException(error.javaClass.simpleName))
+                -1L
+            }
+        }
+    }
 
     @Synchronized fun stop() {
         val service = owner ?: return

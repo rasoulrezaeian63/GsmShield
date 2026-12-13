@@ -758,6 +758,23 @@ object CoreServiceManager {
 
         connectionTestScope.coroutineContext.cancelChildren()
         connectionTestScope.launch {
+            if (currentConfig?.configType == com.v2ray.ang.enums.EConfigType.IKEV2) {
+                val connectivity = service.getSystemService(ConnectivityManager::class.java)
+                val network = connectivity.activeNetwork
+                val delay = if (network != null && connectivity.getNetworkCapabilities(network)
+                        ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true) {
+                    IKEv2CoreManager.measureDelay(network)
+                } else -1L
+                withContext(Dispatchers.Main.immediate) {
+                    if (IKEv2CoreManager.isRunning() && network == connectivity.activeNetwork) {
+                        val result = ConnectionTestResult(delayMillis = delay, errorMessage = "")
+                        MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_RESULT, result, requestId)
+                    } else {
+                        MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
+                    }
+                }
+                return@launch
+            }
             // The same budget every other profile's probe gets; a tunnel still scanning past it is reported, not waited for.
             if (currentAether != null && !AetherCoreManager.awaitListening(AetherDelayTester.TEST_BUDGET_MS)) {
                 val reason = if (AetherCoreManager.isRunning) R.string.aether_core_connecting else R.string.aether_core_stopped
