@@ -13,7 +13,9 @@ class PhonixH3Test {
         assertEquals(5, profiles.size)
         for (region in listOf("DE", "US", "NL", "FR", "FI")) {
             val profile = profiles.getValue("phonix-h3:$region")
+            assertEquals("Hyper Sonic $region", profile.remarks)
             val core = AetherCore.of(profile, 1819)
+            assertTrue(core.arguments.windowed(2).contains(listOf("--psiphon-server-entries", "shipped-list")))
             assertEquals(AetherExit.PLAIN, core.exit)
             assertTrue(core.arguments.containsAll(listOf("--masque", "--h3", "--handshake-via", region, "--masque-sni", "grok.com,chatgpt.com")))
         }

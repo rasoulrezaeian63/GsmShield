@@ -208,6 +208,8 @@ class MainActivity : HelperBaseComponentActivity() {
                 sub.subscription.usageInfo?.let { buildSubscriptionInfoUiModel(it, System.currentTimeMillis()) }
             }
             var livePing by remember { mutableStateOf(0L) }
+            var activeH3 by remember { mutableStateOf<String?>(null) }
+            var h3Delays by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
             var latencies by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
             val refreshLatency: () -> Unit = {
                 val rows = servers
@@ -242,19 +244,31 @@ class MainActivity : HelperBaseComponentActivity() {
             }
             LaunchedEffect(servers) { refreshLatency() }
             LaunchedEffect(uiState.status) {
-                (uiState.status as? MainStatus.ConnectionTest)?.let { livePing = it.result.delayMillis }
+                (uiState.status as? MainStatus.ConnectionTest)?.let {
+                    livePing = it.result.delayMillis
+                    activeH3?.let { guid ->
+                        if (uiState.isRunning && livePing > 0L) h3Delays = h3Delays + (guid to livePing)
+                    }
+                }
             }
             LaunchedEffect(uiState.isRunning) {
                 livePing = 0L
+                activeH3 = null
                 if (uiState.isRunning) {
+                    activeH3 = withContext(Dispatchers.IO) {
+                        MmkvManager.getSelectServer()?.takeIf(PhonixPolicy::isDirectH3)
+                    }
                     // Wait for core to start listening before first ping (Aether needs ~2-5s)
                     kotlinx.coroutines.delay(5000L)
                     var attempt = 0
-                    while (livePing <= 0L && attempt < 6) {
+                    val attempts = if (activeH3 != null) 72 else 6
+                    while (livePing <= 0L && attempt < attempts) {
                         if (!mainViewModel.uiState.value.isRunning) break
-                        mainViewModel.testCurrentServerRealPing()
+                        if (activeH3 == null || mainViewModel.uiState.value.status !is MainStatus.Connecting) {
+                            mainViewModel.testCurrentServerRealPing()
+                        }
                         attempt++
-                        kotlinx.coroutines.delay(if (attempt < 6) 5000L else 0L)
+                        kotlinx.coroutines.delay(if (attempt < attempts) 5000L else 0L)
                     }
                 }
             }
@@ -282,7 +296,7 @@ class MainActivity : HelperBaseComponentActivity() {
                 downloadSpeed = downloadSpeed,
                 uploadSpeed = uploadSpeed,
                 pingMs = if (uiState.isRunning) livePing else 0L,
-                latencies = latencies,
+                latencies = latencies + h3Delays,
                 onRePing = {
                     if (uiState.isRunning) { livePing = 0L; mainViewModel.testCurrentServerRealPing() }
                     refreshLatency()

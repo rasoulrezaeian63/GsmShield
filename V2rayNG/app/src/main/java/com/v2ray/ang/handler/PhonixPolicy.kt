@@ -241,11 +241,12 @@ object PhonixPolicy {
         if (!enabled) return emptyMap()
         return h3Regions.mapValues { (_, region) ->
             ProfileItem.create(EConfigType.AETHER).apply {
-                remarks = "Aether MASQUE H3 $region"
+                remarks = "Hyper Sonic $region"
                 aetherProtocol = "masque"
                 aetherTransport = "h3"
                 aetherMasqueSni = "grok.com,chatgpt.com"
-                aetherCommand = "aether --masque --h3 --handshake-via $region --masque-sni $aetherMasqueSni"
+                aetherCommand = "aether --masque --h3 --handshake-via $region --masque-sni $aetherMasqueSni " +
+                    "--psiphon-server-entries shipped-list"
             }
         }
     }
