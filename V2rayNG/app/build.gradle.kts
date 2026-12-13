@@ -13,8 +13,8 @@ android {
         applicationId = "com.gsmshield.vpn"
         minSdk = 29
         targetSdk = 37
-        versionCode = 762
-        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.3.23"
+        versionCode = 763
+        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.3.24"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {
