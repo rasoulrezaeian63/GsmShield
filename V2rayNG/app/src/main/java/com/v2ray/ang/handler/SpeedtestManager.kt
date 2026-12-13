@@ -7,11 +7,44 @@ import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToLong
 
 object SpeedtestManager {
+    private val replyTime = Regex("""\btime[=<]\s*(\d+(?:[.,]\d+)?)\s*ms\b""")
+
+    internal fun pingDelay(output: String, fallback: () -> Long): Long =
+        replyTime.find(output)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
+            ?.roundToLong()?.coerceAtLeast(1L) ?: fallback()
+
+    fun ikev2ListDelay(guid: String, host: String): Long {
+        if (host.isBlank()) return -1L
+        val output = try {
+            val address = InetAddress.getByName(host).hostAddress ?: return -1L
+            val binary = if (':' in address) "/system/bin/ping6" else "/system/bin/ping"
+            val process = ProcessBuilder(binary, "-n", "-c", "1", "-W", "2", address)
+                .redirectErrorStream(true).start()
+            try {
+                if (process.waitFor(3, TimeUnit.SECONDS) && process.exitValue() == 0) {
+                    process.inputStream.bufferedReader().use { it.readText() }
+                } else ""
+            } finally {
+                process.destroy()
+            }
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return -1L
+        } catch (error: Exception) {
+            LogUtil.e(AppConfig.TAG, "IKEv2 list ping failed guid=$guid", error)
+            ""
+        }
+        return pingDelay(output) { socketConnectTime(host, 443, 1500) }
+    }
+
 
     data class RemoteEndpointInfo(
         val country: String?,

@@ -214,7 +214,7 @@ class MainActivity : HelperBaseComponentActivity() {
                     val result = withContext(Dispatchers.IO) {
                         kotlinx.coroutines.coroutineScope {
                         rows.map { r ->
-                            async<Pair<String, Long>> {
+                            async {
                                 val p = MmkvManager.decodeServerConfig(r.guid)
                                 var host = p?.server.orEmpty()
                                 var port = p?.serverPort?.toIntOrNull() ?: 0
@@ -224,16 +224,18 @@ class MainActivity : HelperBaseComponentActivity() {
                                     port = j?.optInt("rtmp_port", 1935) ?: 1935
                                     com.v2ray.ang.core.WaterwallCoreManager.prewarm(host)
                                 }
-                                val ms = if (host.isBlank() || port <= 0) -1L
+                                val ms = if (p?.configType == EConfigType.IKEV2) {
+                                    com.v2ray.ang.handler.SpeedtestManager.ikev2ListDelay(r.guid, host)
+                                } else if (host.isBlank() || port <= 0) -1L
                                 else com.v2ray.ang.handler.SpeedtestManager.socketConnectTime(host, port, 3000)
-                                r.guid to ms
+                                Triple(r.guid, ms, p?.configType != EConfigType.IKEV2)
                             }
-                        }.map { it.await() }.toMap()
+                        }.map { it.await() }
                         }
                     }
-                    latencies = result
+                    latencies = result.associate { it.first to it.second }
                     if (manualGuid == null && !uiState.isRunning && !startingState.value) {
-                        result.filter { it.value > 0 }.minByOrNull { it.value }?.key?.let { setSelectServer(it) }
+                        result.filter { it.third && it.second > 0 }.minByOrNull { it.second }?.first?.let { setSelectServer(it) }
                     }
                 }
             }
