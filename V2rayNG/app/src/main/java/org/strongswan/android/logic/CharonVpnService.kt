@@ -1,12 +1,18 @@
 package org.strongswan.android.logic
 
 import android.net.VpnService
+import android.os.Build
 import androidx.annotation.Keep
 import java.security.KeyStore
 import java.security.PrivateKey
 
 @Keep
 abstract class CharonVpnService : VpnService() {
+    companion object {
+        @JvmStatic fun getAndroidVersion(): String = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        @JvmStatic fun getDeviceString(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
+    }
+
     abstract fun updateStatus(status: Int)
 
     external fun initializeCharon(builder: BuilderAdapter, logfile: String, appdir: String, byod: Boolean, ipv6: Boolean): Boolean

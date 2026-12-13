@@ -24,6 +24,16 @@ import java.net.URI
 
 class IKEv2ManagerTest {
     @Test
+    fun nativeLoaderCanResolveStaticDeviceCallbacks() {
+        val service = org.strongswan.android.logic.CharonVpnService::class.java
+        for (name in listOf("getAndroidVersion", "getDeviceString")) {
+            val method = service.getDeclaredMethod(name)
+            assertEquals(true, java.lang.reflect.Modifier.isStatic(method.modifiers))
+            assertEquals(String::class.java, method.returnType)
+        }
+    }
+
+    @Test
     fun panelSelectionSurvivesRotationRenameAndReordering() {
         val original = IKEv2Manager.panelProfiles("""{"username":"a","password":"old","servers":[{"id":"37","name":"Test","address":"old.example.com"}]}""")
         val refreshed = IKEv2Manager.panelProfiles("""{"username":"b","password":"new","servers":[{"id":"99","name":"Test","address":"second.example.com"},{"id":"37","name":"Renamed","address":"new.example.com"}]}""")
