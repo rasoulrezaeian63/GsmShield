@@ -292,7 +292,7 @@ class MainActivity : HelperBaseComponentActivity() {
                 onSelectServer = { guid ->
                     // null gives the pick back to the lowest delay; a key is a server chosen by hand
                     PhonixPolicy.setManualServerName(guid?.let { key ->
-                        if (key.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) key
+                        if (PhonixPolicy.isDirectH3(key) || key.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) key
                         else servers.firstOrNull { it.guid == key }?.name
                     })
                     (guid ?: PhonixPolicy.randomServer())?.let { setSelectServer(it) }

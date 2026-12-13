@@ -233,6 +233,25 @@ object PhonixPolicy {
     /** A server of the list on the screen: its key and its name. */
     data class ServerRow(val guid: String, val name: String)
 
+    private val h3Regions = listOf("DE", "US", "NL", "FR", "FI").associateBy { "phonix-h3:$it" }
+
+    fun isDirectH3(guid: String) = guid in h3Regions
+
+    internal fun directH3Profiles(enabled: Boolean): Map<String, ProfileItem> {
+        if (!enabled) return emptyMap()
+        return h3Regions.mapValues { (_, region) ->
+            ProfileItem.create(EConfigType.AETHER).apply {
+                remarks = "Aether MASQUE H3 $region"
+                aetherProtocol = "masque"
+                aetherTransport = "h3"
+                aetherMasqueSni = "grok.com,chatgpt.com"
+                aetherCommand = "aether --masque --h3 --handshake-via $region --masque-sni $aetherMasqueSni"
+            }
+        }
+    }
+
+    internal fun directH3Candidates() = directH3Profiles(allowedSubs().any { it.subscription.enabled })
+
     /** The servers of the subscription, in the order of the panel, for the list on the screen. */
     fun serverRows(): List<ServerRow> {
         // The Watray row is always there: created (idempotent) before the list is read, no manual add needed
@@ -240,6 +259,7 @@ object PhonixPolicy {
         return (serverCandidates() + watrayCandidates()).map { (guid, profile) -> ServerRow(guid, profile.remarks.trim()) }
             .distinctBy { it.name }
             .plus(com.v2ray.ang.core.IKEv2Manager.panelCandidates().map { (guid, profile) -> ServerRow(guid, profile.remarks) })
+            .plus(directH3Candidates().map { (guid, profile) -> ServerRow(guid, profile.remarks) })
     }
 
     /** The manually added "Watray Netherlands" profile (ungrouped). Only ever picked by hand, never at random. */
@@ -258,6 +278,7 @@ object PhonixPolicy {
      */
     fun manualServerGuid(): String? {
         val name = MmkvManager.decodeSettingsString(PREF_MANUAL_SERVER)?.takeIf { it.isNotEmpty() } ?: return null
+        if (isDirectH3(name)) return name.takeIf { it in directH3Candidates() }
         if (name.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) {
             return name.takeIf { it in com.v2ray.ang.core.IKEv2Manager.panelCandidates() }
         }
