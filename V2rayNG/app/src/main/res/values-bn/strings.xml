@@ -789,4 +789,5 @@
     <string name="sub_info_open_page">সাবস্ক্রিপশন তথ্যের পাতা খুলুন</string>
     <string name="sub_info_unlimited">সীমাহীন</string>
 
+    <string name="ui_transfer_device">এই ডিভাইসে সাবস্ক্রিপশন স্থানান্তর করুন</string>
 </resources>

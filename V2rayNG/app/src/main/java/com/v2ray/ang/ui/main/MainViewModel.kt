@@ -359,6 +359,7 @@ class MainViewModel(
             is MainAction.MoveServer -> moveServer(action.groupId, action.fromGuid, action.toGuid)
             is MainAction.Search -> filterConfig(action.query)
             is MainAction.ImportBatchConfig -> importBatchConfig(action.configText)
+            is MainAction.TransferDevice -> importBatchConfig(action.link, transfer = true)
             MainAction.LocateHandled -> consumeLocateTarget()
             is MainAction.MoveRefusalShown -> _uiState.update {
                 if (it.moveRefusal == action.refusal) it.copy(moveRefusal = null) else it
@@ -640,10 +641,14 @@ class MainViewModel(
     }
 
     // ---------- Business actions (coroutine-based) ----------
-    private fun importBatchConfig(configText: String) {
+    private fun importBatchConfig(configText: String, transfer: Boolean = false) {
         launchLoading {
             withContext(ioDispatcher) {
                 try {
+                    if (transfer && !PhonixPolicy.transferDevice(configText)) {
+                        toastError(R.string.toast_failure)
+                        return@withContext
+                    }
                     val (count, countSub) = dataSource.importBatchConfig(
                         configText, uiState.value.selectedGroupId, true
                     )

@@ -147,6 +147,7 @@ internal fun PhonixSystemBars() {
 fun KeyEntryScreen(
     isLoading: Boolean,
     onActivate: (String) -> Unit,
+    onTransfer: (String) -> Unit,
     onPaste: () -> String,
     onScanQr: () -> Unit,
 ) {
@@ -248,6 +249,13 @@ fun KeyEntryScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+        }
+        TextButton(
+            onClick = { onTransfer(key.trim()) },
+            enabled = !isLoading && !freeBusy && key.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.ui_transfer_device), color = c.accent)
         }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(

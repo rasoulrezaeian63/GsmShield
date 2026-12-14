@@ -105,6 +105,30 @@ object PhonixPolicy {
         ).toString()
     }
 
+    internal fun transferToken(link: String): String? {
+        val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
+        if (uri.scheme != "https" || uri.host != SUB_DOMAIN || uri.userInfo != null || uri.port !in listOf(-1, 443)) return null
+        return Regex("/sub/([A-Za-z0-9_.=-]{16,512})/?").matchEntire(uri.rawPath)?.groupValues?.get(1)
+    }
+
+    fun transferDevice(link: String): Boolean {
+        val token = transferToken(link) ?: return false
+        val payload = JSONObject().put("token", token).put("hwid", deviceId()).toString()
+        val connection = java.net.URL("https://$SUB_DOMAIN/sub/device/transfer").openConnection() as javax.net.ssl.HttpsURLConnection
+        return try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(payload.toByteArray()) }
+            connection.responseCode == 204
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     /** Why the last request for a subscription failed, null when it did not. */
     @Volatile
     var lastFetchFailure: String? = null

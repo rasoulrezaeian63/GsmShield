@@ -82,6 +82,7 @@ sealed interface MainAction {
     data class OpenSubscriptionLink(val url: String) : MainAction
 
     data class ImportBatchConfig(val configText: String) : MainAction
+    data class TransferDevice(val link: String) : MainAction
 
     data object LocateHandled : MainAction
 

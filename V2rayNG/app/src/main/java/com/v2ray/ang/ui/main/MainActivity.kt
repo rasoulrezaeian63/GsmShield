@@ -155,6 +155,7 @@ class MainActivity : HelperBaseComponentActivity() {
                     else mainViewModel.onAction(MainAction.ImportBatchConfig(text))
                 },
                 onPaste = { Utils.getClipboard(this) },
+                onTransfer = { mainViewModel.onAction(MainAction.TransferDevice(it)) },
                 onScanQr = ::importQRcode,
             )
         } else {

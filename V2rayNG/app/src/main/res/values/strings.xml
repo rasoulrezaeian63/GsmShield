@@ -878,4 +878,5 @@
     <string name="ui_free_error">Could not get the key. Check your connection and try again.</string>
     <string name="menu_item_add_watray_netherlands" translatable="false">Watray Netherlands</string>
     <string name="ui_servers_update">Update servers</string>
+    <string name="ui_transfer_device">Transfer subscription to this device</string>
 </resources>
