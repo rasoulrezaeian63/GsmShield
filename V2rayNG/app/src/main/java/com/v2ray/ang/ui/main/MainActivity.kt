@@ -231,7 +231,7 @@ class MainActivity : HelperBaseComponentActivity() {
                                     com.v2ray.ang.handler.SpeedtestManager.ikev2ListDelay(r.guid, host)
                                 } else if (host.isBlank() || port <= 0) -1L
                                 else com.v2ray.ang.handler.SpeedtestManager.socketConnectTime(host, port, 3000)
-                                Triple(r.guid, ms, p?.configType != EConfigType.IKEV2)
+                                Triple(r.guid, ms, p?.configType != EConfigType.IKEV2 && !PhonixPolicy.isDirectH3(r.guid))
                             }
                         }.map { it.await() }
                         }
@@ -333,7 +333,12 @@ class MainActivity : HelperBaseComponentActivity() {
                         }
                         scanning = false
                         when (result) {
-                            PhonixProvisioner.RescanResult.FOUND -> toastSuccess(R.string.ui_home_ip_found)
+                            PhonixProvisioner.RescanResult.FOUND -> {
+                                h3Delays = emptyMap()
+                                serversRevision++
+                                refreshLatency()
+                                toastSuccess(R.string.ui_home_ip_found)
+                            }
                             PhonixProvisioner.RescanResult.NOT_FOUND -> toastError(R.string.ui_home_ip_not_found)
                             PhonixProvisioner.RescanResult.SESSION_ACTIVE -> toast(R.string.ui_home_disconnect_first)
                             PhonixProvisioner.RescanResult.BUSY -> toast(R.string.ui_home_ip_busy)

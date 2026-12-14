@@ -237,21 +237,28 @@ object PhonixPolicy {
 
     fun isDirectH3(guid: String) = guid in h3Regions
 
-    internal fun directH3Profiles(enabled: Boolean): Map<String, ProfileItem> {
+    internal fun directH3Profiles(enabled: Boolean, carrier: ProfileItem? = null): Map<String, ProfileItem> {
         if (!enabled) return emptyMap()
         return h3Regions.mapValues { (_, region) ->
             ProfileItem.create(EConfigType.AETHER).apply {
                 remarks = "Hyper Sonic $region"
                 aetherProtocol = "masque"
-                aetherTransport = "h3"
+                aetherTransport = "h2"
+                server = carrier?.server
+                serverPort = carrier?.serverPort
+                aetherFingerprint = carrier?.aetherFingerprint
+                aetherPsiphon = "chain"
+                aetherPsiphonRegion = region
+                aetherPsiphonBundledList = true
                 aetherMasqueSni = "grok.com,chatgpt.com"
-                aetherCommand = "aether --masque --h3 --handshake-via $region --masque-sni $aetherMasqueSni " +
-                    "--psiphon-server-entries shipped-list"
             }
         }
     }
 
-    internal fun directH3Candidates() = directH3Profiles(allowedSubs().any { it.subscription.enabled })
+    internal fun directH3Candidates(): Map<String, ProfileItem> {
+        if (allowedSubs().none { it.subscription.enabled }) return emptyMap()
+        return directH3Profiles(true, findAetherProfile()?.second)
+    }
 
     /** The servers of the subscription, in the order of the panel, for the list on the screen. */
     fun serverRows(): List<ServerRow> {
