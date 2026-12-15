@@ -169,7 +169,9 @@ class MainActivity : HelperBaseComponentActivity() {
             updateInfo?.let { info -> UpdatePopup(info) { updateInfo = null } }
             // The pick comes from the screen and the service: the list is read again then
             val panelRevision by mainViewModel.panelRevision.collectAsStateWithLifecycle()
-            val servers = remember(uiState.groups, uiState.selectedGuid, uiState.isRunning, setupState, serversRevision, panelRevision) {
+            val hostedRevision by mainViewModel.hostedRevision.collectAsStateWithLifecycle()
+            LaunchedEffect(sub.guid) { mainViewModel.refreshHosted() }
+            val servers = remember(uiState.groups, uiState.selectedGuid, uiState.isRunning, setupState, serversRevision, panelRevision, hostedRevision) {
                 PhonixPolicy.serverRows()
             }
             val manualGuid = remember(servers, serversRevision) { PhonixPolicy.manualServerGuid() }
@@ -232,7 +234,7 @@ class MainActivity : HelperBaseComponentActivity() {
                                     com.v2ray.ang.handler.SpeedtestManager.ikev2ListDelay(r.guid, host)
                                 } else if (host.isBlank() || port <= 0) -1L
                                 else com.v2ray.ang.handler.SpeedtestManager.socketConnectTime(host, port, 3000)
-                                Triple(r.guid, ms, p?.configType != EConfigType.IKEV2 && !PhonixPolicy.isDirectH3(r.guid))
+                                Triple(r.guid, ms, p?.configType != EConfigType.IKEV2 && !com.v2ray.ang.handler.HostedAether.owns(r.guid))
                             }
                         }.map { it.await() }
                         }
@@ -257,7 +259,7 @@ class MainActivity : HelperBaseComponentActivity() {
                 activeH3 = null
                 if (uiState.isRunning) {
                     activeH3 = withContext(Dispatchers.IO) {
-                        MmkvManager.getSelectServer()?.takeIf(PhonixPolicy::isDirectH3)
+                        MmkvManager.getSelectServer()?.takeIf(com.v2ray.ang.handler.HostedAether::owns)
                     }
                     // Wait for core to start listening before first ping (Aether needs ~2-5s)
                     kotlinx.coroutines.delay(5000L)
@@ -307,7 +309,7 @@ class MainActivity : HelperBaseComponentActivity() {
                 onSelectServer = { guid ->
                     // null gives the pick back to the lowest delay; a key is a server chosen by hand
                     PhonixPolicy.setManualServerName(guid?.let { key ->
-                        if (PhonixPolicy.isDirectH3(key) || key.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) key
+                        if (com.v2ray.ang.handler.HostedAether.owns(key) || key.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) key
                         else servers.firstOrNull { it.guid == key }?.name
                     })
                     (guid ?: PhonixPolicy.randomServer())?.let { setSelectServer(it) }

@@ -98,6 +98,13 @@ class MainViewModel(
     private var filterJob: Job? = null
     private var panelRefreshJob: Job? = null
     val panelRevision = com.v2ray.ang.core.IKEv2Manager.panelRevision
+    val hostedRevision = com.v2ray.ang.handler.HostedAether.updates
+    private var hostedRefresh: Job? = null
+
+    fun refreshHosted() {
+        hostedRefresh?.cancel()
+        hostedRefresh = viewModelScope.launch(ioDispatcher) { com.v2ray.ang.handler.HostedAether.refresh() }
+    }
 
     // ---------- Groups & cache ----------
     private val cacheMutex = Mutex()
@@ -345,6 +352,7 @@ class MainViewModel(
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
             MainAction.UpdateSubscriptions -> {
+                refreshHosted()
                 panelRefreshJob?.cancel()
                 panelRefreshJob = viewModelScope.launch(ioDispatcher) {
                     com.v2ray.ang.core.IKEv2Manager.refreshPanel(com.v2ray.ang.AngApplication.application)

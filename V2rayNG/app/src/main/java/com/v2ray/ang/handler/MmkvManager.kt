@@ -269,7 +269,7 @@ object MmkvManager {
      * @return The server configuration.
      */
     fun decodeServerConfig(guid: String): ProfileItem? {
-        if (PhonixPolicy.isDirectH3(guid)) return PhonixPolicy.directH3Candidates()[guid]
+        if (HostedAether.owns(guid)) return HostedAether.candidates()[guid]?.profile
         if (guid.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) {
             return com.v2ray.ang.core.IKEv2Manager.panelCandidates()[guid]
         }
@@ -681,6 +681,7 @@ object MmkvManager {
      * @return The raw server configuration.
      */
     fun decodeServerRaw(guid: String): String? {
+        if (HostedAether.owns(guid)) return HostedAether.candidates()[guid]?.raw
         return serverRawStorage.decodeString(guid)
     }
 

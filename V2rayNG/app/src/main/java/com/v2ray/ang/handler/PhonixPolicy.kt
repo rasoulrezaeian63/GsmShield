@@ -257,33 +257,6 @@ object PhonixPolicy {
     /** A server of the list on the screen: its key and its name. */
     data class ServerRow(val guid: String, val name: String)
 
-    private val h3Regions = listOf("DE", "US", "NL", "FR", "FI").associateBy { "phonix-h3:$it" }
-
-    fun isDirectH3(guid: String) = guid in h3Regions
-
-    internal fun directH3Profiles(enabled: Boolean, carrier: ProfileItem? = null): Map<String, ProfileItem> {
-        if (!enabled) return emptyMap()
-        return h3Regions.mapValues { (_, region) ->
-            ProfileItem.create(EConfigType.AETHER).apply {
-                remarks = "Hyper Sonic $region"
-                aetherProtocol = "masque"
-                aetherTransport = "h2"
-                server = carrier?.server
-                serverPort = carrier?.serverPort
-                aetherFingerprint = carrier?.aetherFingerprint
-                aetherPsiphon = "chain"
-                aetherPsiphonRegion = region
-                aetherPsiphonBundledList = true
-                aetherMasqueSni = "grok.com,chatgpt.com"
-            }
-        }
-    }
-
-    internal fun directH3Candidates(): Map<String, ProfileItem> {
-        if (allowedSubs().none { it.subscription.enabled }) return emptyMap()
-        return directH3Profiles(true, findAetherProfile()?.second)
-    }
-
     /** The servers of the subscription, in the order of the panel, for the list on the screen. */
     fun serverRows(): List<ServerRow> {
         // The Watray row is always there: created (idempotent) before the list is read, no manual add needed
@@ -291,7 +264,7 @@ object PhonixPolicy {
         return (serverCandidates() + watrayCandidates()).map { (guid, profile) -> ServerRow(guid, profile.remarks.trim()) }
             .distinctBy { it.name }
             .plus(com.v2ray.ang.core.IKEv2Manager.panelCandidates().map { (guid, profile) -> ServerRow(guid, profile.remarks) })
-            .plus(directH3Candidates().map { (guid, profile) -> ServerRow(guid, profile.remarks) })
+            .plus(HostedAether.candidates().map { (guid, entry) -> ServerRow(guid, entry.profile.remarks) })
     }
 
     /** The manually added "Watray Netherlands" profile (ungrouped). Only ever picked by hand, never at random. */
@@ -310,7 +283,7 @@ object PhonixPolicy {
      */
     fun manualServerGuid(): String? {
         val name = MmkvManager.decodeSettingsString(PREF_MANUAL_SERVER)?.takeIf { it.isNotEmpty() } ?: return null
-        if (isDirectH3(name)) return name.takeIf { it in directH3Candidates() }
+        if (HostedAether.owns(name)) return name.takeIf { it in HostedAether.candidates() }
         if (name.startsWith(com.v2ray.ang.core.IKEv2Manager.PANEL_PREFIX)) {
             return name.takeIf { it in com.v2ray.ang.core.IKEv2Manager.panelCandidates() }
         }
